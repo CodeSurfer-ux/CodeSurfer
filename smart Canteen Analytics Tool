@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Canteen Sales — Futuristic Dashboard</title>
+
+  <!-- Tailwind (for quick styling) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- SheetJS + FileSaver -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+  <style>
+    /* Futuristic glass + neon style */
+    :root{
+      --bg-1: #071026;
+      --bg-2: #0b1220;
+      --card: rgba(255,255,255,0.04);
+      --glass: rgba(255,255,255,0.03);
+      --muted: #9fb0c8;
+      --accent: #34f0b0;
+      --accent-2: #6ee7ff;
+      --danger: #ff8a80;
+    }
+    html,body{height:100%}
+    body{
+      margin:0;
+      padding:24px;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(52,240,176,0.06), transparent 8%),
+                  linear-gradient(180deg,var(--bg-1),var(--bg-2));
+      color:#e7f3f7;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    .glass-card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      border: 1px solid rgba(255,255,255,0.04);
+      border-radius: 14px;
+      padding:14px;
+      box-shadow: 0 8px 40px rgba(2,6,23,0.6);
+      backdrop-filter: blur(6px) saturate(120%);
+      transition: transform .24s ease, box-shadow .24s ease;
+    }
+    .glass-card:hover{ transform: translateY(-6px); box-shadow: 0 16px 60px rgba(52,240,176,0.06); }
+
+    .kpi-title { color:var(--muted); font-size:0.9rem; }
+    .kpi-value { font-weight:800; font-size:1.5rem; color:var(--accent); letter-spacing:0.6px; }
+    .kpi-sub { color: #9dbacb; font-size:0.85rem; }
+
+    .btn-glow {
+      background: linear-gradient(90deg, rgba(52,240,176,0.12), rgba(110,231,255,0.06));
+      border: 1px solid rgba(52,240,176,0.18);
+      padding:8px 10px; border-radius:10px; color:#dffbf0;
+      transition: transform .18s ease, box-shadow .2s ease;
+    }
+    .btn-glow:hover { transform: translateY(-3px); box-shadow: 0 8px 30px rgba(52,240,176,0.08); }
+
+    .small-muted{ color:var(--muted); font-size:0.9rem; }
+
+    /* toast */
+    #toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index:9999;
+      display:flex;
+      gap:10px;
+      flex-direction:column;
+      align-items:flex-end;
+    }
+    .toast-item {
+      background: #06222b;
+      color: #cfeee6;
+      padding:10px 14px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,0.02);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+      opacity:0; transform: translateY(10px);
+      transition: all .28s cubic-bezier(.2,.9,.2,1);
+    }
+    .toast-item.show{ opacity:1; transform: translateY(0); }
+
+    /* table */
+    .table-scroll { max-height:420px; overflow:auto; border-radius:10px; }
+    table { width:100%; border-collapse:collapse; font-size:0.9rem; }
+    th, td { padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.03); text-align:left;}
+    thead th{ color: var(--accent-2); font-weight:700; position:sticky; top:0; background:linear-gradient(180deg, rgba(10,20,30,0.6), rgba(10,20,30,0.4));}
+
+    /* inputs */
+    .file-input { display:none; }
+    .pill { background: rgba(255,255,255,0.03); padding:10px 12px; border-radius:999px; border: 1px solid rgba(255,255,255,0.03); color:var(--muted); display:inline-flex; gap:8px; align-items:center; }
+
+    .search { background: rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.03); padding:8px 12px; border-radius:10px; color:#dffbf0; }
+
+    /* small screens */
+    @media (max-width: 960px){
+      .grid-main { grid-template-columns: 1fr; gap:12px; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2,1fr); gap:10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toasts -->
+  <div id="toast" aria-live="polite"></div>
+
+  <div class="max-w-7xl mx-auto">
+    <!-- header -->
+    <div class="flex items-start justify-between gap-6 mb-6 flex-wrap">
+      <div>
+        <h1 class="text-2xl font-extrabold">🍽️ Canteen — Futuristic Dashboard</h1>
+        <p class="small-muted mt-1">Glassy UI • animated KPIs • interactive charts • filters & export</p>
+      </div>
+
+      <div class="flex gap-3 items-center">
+        <label class="pill cursor-pointer" title="Upload menu (xlsx/csv)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v12" stroke="#9ff4c7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 7l4-4 4 4" stroke="#9ff4c7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="7" width="18" height="14" rx="2" stroke="#9ff4c7" stroke-width="1.2" fill="rgba(159,240,200,0.02)"/></svg>
+          <input id="menuFile" class="file-input" type="file" accept=".xlsx,.xls,.csv"/>
+          <span id="menuLabel">Menu</span>
+        </label>
+
+        <label class="pill cursor-pointer" title="Upload sales (xlsx/csv)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M3 7h18" stroke="#9ff4c7" stroke-width="1.4" stroke-linecap="round"/><path d="M6 11h12" stroke="#9ff4c7" stroke-width="1.4" stroke-linecap="round"/><path d="M9 15h6" stroke="#9ff4c7" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="salesFile" class="file-input" type="file" accept=".xlsx,.xls,.csv"/>
+          <span id="salesLabel">Sales</span>
+        </label>
+
+        <button id="useDemo" class="btn-glow">Use demo</button>
+        <button id="clearAll" class="pill">Clear</button>
+      </div>
+    </div>
+
+    <!-- controls -->
+    <div class="flex items-center justify-between gap-4 mb-6 flex-wrap">
+      <div class="flex gap-3 items-center">
+        <div class="pill small-muted" id="statusBadge">No files uploaded</div>
+        <div class="pill small-muted">Rows: <span id="rowCount">0</span></div>
+      </div>
+
+      <div class="flex gap-3 items-center">
+        <input id="searchBox" placeholder="Search item / student / bill..." class="search" />
+        <select id="typeFilter" class="pill">
+          <option value="">All Types</option>
+        </select>
+        <input id="fromDate" type="date" class="pill"/>
+        <input id="toDate" type="date" class="pill"/>
+        <button id="applyFilters" class="btn-glow">Apply</button>
+        <button id="resetFilter" class="pill">Reset filter</button>
+        <button id="exportBtn" class="btn-glow">Export Excel</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid kpi-grid grid-cols-4 gap-4 mb-6">
+      <div class="glass-card">
+        <div class="kpi-title">Total Revenue</div>
+        <div id="kpiTotal" class="kpi-value">₹ 0</div>
+        <div class="kpi-sub">Animated total</div>
+      </div>
+
+      <div class="glass-card">
+        <div class="kpi-title">Avg Spend / Student</div>
+        <div id="kpiAvg" class="kpi-value">₹ 0</div>
+        <div class="kpi-sub">Average of student totals</div>
+      </div>
+
+      <div class="glass-card">
+        <div class="kpi-title">Total Transactions</div>
+        <div id="kpiTrans" class="kpi-value">0</div>
+        <div class="kpi-sub">Unique bills</div>
+      </div>
+
+      <div class="glass-card">
+        <div class="kpi-title">Veg / Non-Veg</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div id="kpiVeg" class="kpi-value" style="color:var(--accent-2)">₹ 0</div>
+          <div id="kpiNonVeg" class="kpi-value" style="color:var(--danger)">₹ 0</div>
+        </div>
+        <div class="kpi-sub">Revenue split</div>
+      </div>
+    </div>
+
+    <!-- charts + table -->
+    <div class="grid grid-cols-3 gap-4 charts-grid" style="grid-template-columns:2fr 2fr 1fr;">
+      <div class="glass-card">
+        <div class="flex justify-between items-center mb-2">
+          <div>
+            <div class="text-sm small-muted">Daily Revenue</div>
+            <div class="font-semibold">Revenue trend</div>
+          </div>
+          <div class="small-muted">Click a point to filter</div>
+        </div>
+        <canvas id="trendChart" height="140"></canvas>
+      </div>
+
+      <div class="glass-card">
+        <div class="flex justify-between items-center mb-2">
+          <div>
+            <div class="text-sm small-muted">Top items</div>
+            <div class="font-semibold">Top 5 by revenue</div>
+          </div>
+          <div class="small-muted">Click a bar to filter</div>
+        </div>
+        <canvas id="top5Chart" height="260"></canvas>
+      </div>
+
+      <div class="glass-card">
+        <div class="flex justify-between items-center mb-2">
+          <div>
+            <div class="text-sm small-muted">Veg vs Non-Veg</div>
+            <div class="font-semibold">Revenue split</div>
+          </div>
+          <div class="small-muted">Click slice to filter</div>
+        </div>
+        <canvas id="pieChart" height="260"></canvas>
+      </div>
+    </div>
+
+    <div class="glass-card mt-4">
+      <div class="flex justify-between items-center mb-2">
+        <div>
+          <div class="text-sm small-muted">Merged Data</div>
+          <div class="font-semibold">Preview (first 150 rows)</div>
+        </div>
+        <div class="flex gap-3 items-center">
+          <div class="small-muted">Showing <span id="showCount">0</span> / <span id="totalCount">0</span></div>
+          <button id="downloadCurrent" class="pill">Download filtered CSV</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Bill_No</th><th>Student_ID</th><th>Item_Name</th><th>Qty</th><th>Price</th><th>Revenue</th><th>Type</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+/* ======================
+   Utility functions
+   ====================== */
+function toast(msg, time=3000){
+  const container = document.getElementById('toast');
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.innerText = msg;
+  container.appendChild(el);
+  // animate in
+  setTimeout(()=>el.classList.add('show'),20);
+  setTimeout(()=>{ el.classList.remove('show'); setTimeout(()=>el.remove(),300); }, time);
+}
+
+function formatINR(x){ return '₹ ' + Number(x||0).toLocaleString('en-IN', {maximumFractionDigits:2}); }
+function parseDateSafe(v){
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  if (!isNaN(v) && typeof v === 'number') return new Date((v - 25569) * 86400 * 1000);
+  const d = new Date(v);
+  if (!isNaN(d)) return d;
+  const parts = String(v).split(/[-\/\.]/);
+  if (parts.length===3){
+    if (parts[0].length===4) return new Date(parts[0], parts[1]-1, parts[2]);
+    return new Date(parts[2], parts[1]-1, parts[0]);
+  }
+  return null;
+}
+function toNum(v){
+  if (v===null||v===undefined) return 0;
+  const n = Number(String(v).replace(/[^0-9.\-]/g,''));
+  return isNaN(n)?0:n;
+}
+
+/* ======================
+   State
+   ====================== */
+let STATE = {
+  menu:null,
+  sales:null,
+  merged:[],
+  filtered:null // {type:'date'|'type'|'item'|'search', value:...}
+};
+
+/* ======================
+   Read files (SheetJS)
+   ====================== */
+async function readFileToJSON(file){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = (e)=>{
+      try{
+        const data = e.target.result;
+        const wb = XLSX.read(data, {type:'array'});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(ws,{defval:null});
+        resolve(json);
+      }catch(err){ reject(err); }
+    };
+    reader.onerror = reject;
+    if (file.name.toLowerCase().endsWith('.csv')) reader.readAsText(file);
+    else reader.readAsArrayBuffer(file);
+  });
+}
+
+/* ======================
+   Merge & aggregate
+   ====================== */
+function cleanKeys(arr){ return (arr||[]).map(r=>{ const o={}; for(const k of Object.keys(r)) o[String(k).trim()]=r[k]; return o; }); }
+
+function mergeData(menu, sales){
+  const lookup = {};
+  for(const m of (menu || [])) lookup[String(m.Item_ID).trim()] = m;
+  const merged = (sales || []).map(s=>{
+    const id = String(s.Item_ID ?? s.ItemID ?? '').trim();
+    const m = lookup[id] || {};
+    const price = toNum(m.Price ?? s.Price);
+    const qty = toNum(s.Quantity ?? s.Qty);
+    const revenue = qty * price;
+    const rawDate = s.Date ?? s.date ?? s.TransactionDate ?? null;
+    const dObj = parseDateSafe(rawDate);
+    return {
+      Date: rawDate,
+      _DateObj: dObj,
+      Bill_No: s.Bill_No ?? s.BillNo ?? s.Bill ?? '',
+      Student_ID: s.Student_ID ?? s.StudentId ?? '',
+      Item_ID: id || (m.Item_ID ?? ''),
+      Item_Name: m.Item_Name ?? s.Item_Name ?? s.Item ?? (id?('Item '+id):'Unknown'),
+      Category: m.Category ?? '',
+      Type: (m.Type ?? s.Type ?? '').toString().trim() || 'Unknown',
+      Quantity: qty,
+      Price: price,
+      Revenue: revenue,
+      Payment_Mode: s.Payment_Mode ?? s.PaymentMode ?? ''
+    };
+  });
+  STATE.merged = merged;
+  document.getElementById('totalCount').innerText = merged.length;
+  document.getElementById('rowCount').innerText = merged.length;
+  return merged;
+}
+
+function aggregate(merged){
+  const byItem = {}, byType = {}, byDay = {};
+  for(const r of merged){
+    const nm = r.Item_Name ?? ('Item '+r.Item_ID);
+    byItem[nm] = (byItem[nm]||0) + toNum(r.Revenue);
+    const t = r.Type || 'Unknown';
+    byType[t] = (byType[t]||0) + toNum(r.Revenue);
+    const d = r._DateObj ? r._DateObj.toISOString().slice(0,10) : (r.Date ?? 'Unknown');
+    byDay[d] = (byDay[d]||0) + toNum(r.Revenue);
+  }
+  return {
+    byItem: Object.entries(byItem).map(([k,v])=>({Item_Name:k,Revenue:v})).sort((a,b)=>b.Revenue-a.Revenue),
+    byType: Object.entries(byType).map(([k,v])=>({Type:k,Revenue:v})),
+    byDay: Object.entries(byDay).map(([k,v])=>({Date:k,Revenue:v})).sort((a,b)=>a.Date.localeCompare(b.Date))
+  };
+}
+
+/* ======================
+   Animated KPI counter
+   ====================== */
+function animateNumber(el, from, to, duration=700){
+  const start = performance.now();
+  const diff = to - from;
+  function frame(ts){
+    const t = Math.min(1, (ts-start)/duration);
+    const v = from + diff * easeOutCubic(t);
+    el.innerText = (el.id === 'kpiTrans') ? Math.round(v).toLocaleString() : formatINR(v);
+    if(t<1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+function easeOutCubic(t){ return 1 - Math.pow(1-t,3); }
+function formatINR(x){ return '₹ ' + Number(x||0).toLocaleString('en-IN', {maximumFractionDigits:2}); }
+
+/* ======================
+   Render functions: KPIs, table
+   ====================== */
+function renderKPIsFromRows(rows){
+  const total = rows.reduce((s,r)=>s + toNum(r.Revenue), 0);
+  const spendByStudent = {};
+  for(const r of rows){ const sid = r.Student_ID ?? 'Unknown'; spendByStudent[sid] = (spendByStudent[sid]||0) + toNum(r.Revenue); }
+  const avg = Object.keys(spendByStudent).length ? (Object.values(spendByStudent).reduce((a,b)=>a+b,0) / Object.keys(spendByStudent).length) : 0;
+  const bills = new Set(rows.map(r=>r.Bill_No)).size;
+  // veg/nonveg
+  const agg = aggregate(rows);
+  const veg = agg.byType.find(x=>x.Type && x.Type.toLowerCase().includes('veg') && !x.Type.toLowerCase().includes('non'))?.Revenue || 0;
+  const nonveg = agg.byType.find(x=>x.Type && x.Type.toLowerCase().includes('non'))?.Revenue || 0;
+
+  animateNumber(document.getElementById('kpiTotal'), parseFloat(document.getElementById('kpiTotal').dataset?.value||0), total);
+  document.getElementById('kpiTotal').dataset.value = total;
+  animateNumber(document.getElementById('kpiAvg'), parseFloat(document.getElementById('kpiAvg').dataset?.value||0), avg);
+  document.getElementById('kpiAvg').dataset.value = avg;
+  animateNumber(document.getElementById('kpiTrans'), parseFloat(document.getElementById('kpiTrans').dataset?.value||0), bills);
+  document.getElementById('kpiTrans').dataset.value = bills;
+  animateNumber(document.getElementById('kpiVeg'), parseFloat(document.getElementById('kpiVeg').dataset?.value||0), veg);
+  document.getElementById('kpiVeg').dataset.value = veg;
+  animateNumber(document.getElementById('kpiNonVeg'), parseFloat(document.getElementById('kpiNonVeg').dataset?.value||0), nonveg);
+  document.getElementById('kpiNonVeg').dataset.value = nonveg;
+}
+
+/* table render */
+function renderTable(rows){
+  const body = document.getElementById('tableBody');
+  body.innerHTML='';
+  const slice = (rows||[]).slice(0,150);
+  for(const r of slice){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r._DateObj ? r._DateObj.toISOString().slice(0,10) : (r.Date||'')}</td>
+                    <td>${r.Bill_No||''}</td><td>${r.Student_ID||''}</td><td>${r.Item_Name||''}</td>
+                    <td>${r.Quantity||''}</td><td>${r.Price!==undefined? (r.Price):''}</td>
+                    <td>${r.Revenue!==undefined? r.Revenue:''}</td><td>${r.Type||''}</td>`;
+    body.appendChild(tr);
+  }
+  document.getElementById('showCount').innerText = slice.length;
+}
+
+/* ======================
+   Charts (Chart.js init)
+   ====================== */
+const trendCtx = document.getElementById('trendChart').getContext('2d');
+const top5Ctx = document.getElementById('top5Chart').getContext('2d');
+const pieCtx = document.getElementById('pieChart').getContext('2d');
+
+const trendChart = new Chart(trendCtx, {
+  type:'line',
+  data: { labels:[], datasets:[{label:'Revenue', data:[], borderColor: 'rgba(52,240,176,0.98)', backgroundColor:'rgba(52,240,176,0.06)', pointRadius:3, fill:true, tension:0.25}] },
+  options: { plugins:{legend:{display:false}}, responsive:true, animation:{duration:800,easing:'easeOutCubic'}, scales:{x:{ticks:{color:'#9fb0c8'}, grid:{color:'rgba(255,255,255,0.03)'}}, y:{ticks:{color:'#9fb0c8'}, grid:{color:'rgba(255,255,255,0.03)'}}}}
+});
+
+const top5Chart = new Chart(top5Ctx, {
+  type:'bar',
+  data:{ labels:[], datasets:[{label:'Revenue', data:[], backgroundColor: []}]},
+  options:{ indexAxis:'y', plugins:{legend:{display:false}}, responsive:true, animation:{duration:700, easing:'easeOutCubic'}, scales:{x:{ticks:{color:'#9fb0c8'}, grid:{color:'rgba(255,255,255,0.03)'}}, y:{ticks:{color:'#9fb0c8'}, grid:{display:false}}}}
+});
+
+const pieChart = new Chart(pieCtx, {
+  type:'doughnut',
+  data:{ labels:[], datasets:[{ data:[], backgroundColor: ['#4ade80','#fb923c','#60a5fa','#f472b6','#ffd166','#a78bfa'] }]},
+  options:{ responsive:true, animation:{duration:700,easing:'easeOutCubic'}, plugins:{legend:{position:'bottom', labels:{color:'#cfeee6'}}} }
+});
+
+/* chart click handlers for filtering */
+document.getElementById('trendChart').onclick = (evt)=> {
+  const points = trendChart.getElementsAtEventForMode(evt, 'nearest', {intersect:true}, true);
+  if(points && points.length){ const idx = points[0].index; const day = trendChart.data.labels[idx]; applyFilter({type:'date', value:day}); }
+};
+document.getElementById('top5Chart').onclick = (evt)=> {
+  const pts = top5Chart.getElementsAtEventForMode(evt, 'nearest', {intersect:true}, true);
+  if(pts && pts.length){ const idx = pts[0].index; const item = top5Chart.data.labels[idx]; applyFilter({type:'item', value:item}); }
+};
+document.getElementById('pieChart').onclick = (evt)=> {
+  const pts = pieChart.getElementsAtEventForMode(evt, 'nearest', {intersect:true}, true);
+  if(pts && pts.length){ const idx = pts[0].index; const type = pieChart.data.labels[idx]; applyFilter({type:'type', value:type}); }
+};
+
+/* ======================
+   Update visuals from STATE.merged
+   ====================== */
+function updateVisuals(){
+  const merged = STATE.merged || [];
+  const agg = aggregate(merged);
+
+  // trend
+  const labels = agg.byDay.map(d=>d.Date);
+  const data = agg.byDay.map(d=>d.Revenue);
+  trendChart.data.labels = labels;
+  trendChart.data.datasets[0].data = data;
+  trendChart.update();
+
+  // top5
+  const top5 = agg.byItem.slice(0,5);
+  top5Chart.data.labels = top5.map(x=>x.Item_Name);
+  top5Chart.data.datasets[0].data = top5.map(x=>x.Revenue);
+  // generate gradient/varied colors
+  top5Chart.data.datasets[0].backgroundColor = top5.map((_,i)=>`rgba(${40+i*30}, ${120 + i*20}, ${200 - i*20}, 0.9)`);
+  top5Chart.update();
+
+  // pie
+  pieChart.data.labels = agg.byType.map(x=>x.Type);
+  pieChart.data.datasets[0].data = agg.byType.map(x=>x.Revenue);
+  pieChart.update();
+
+  // table & KPIs (respect filter)
+  if(STATE.filtered) applyFilter(STATE.filtered);
+  else { renderTable(merged); renderKPIsFromRows(merged); }
+
+  // populate type filter dropdown if empty
+  const typeSelect = document.getElementById('typeFilter');
+  const existing = new Set(Array.from(typeSelect.options).map(o=>o.value));
+  agg.byType.forEach(row=>{
+    if(!existing.has(row.Type)){
+      const opt = document.createElement('option'); opt.value = row.Type; opt.innerText=row.Type; typeSelect.appendChild(opt);
+      existing.add(row.Type);
+    }
+  });
+
+  document.getElementById('totalCount').innerText = merged.length;
+  document.getElementById('rowCount').innerText = merged.length;
+}
+
+/* ======================
+   Filtering / search
+   ====================== */
+function applyFilter(filter){
+  STATE.filtered = filter || null;
+  document.getElementById('resetFilter').disabled = !STATE.filtered;
+  let rows = STATE.merged.slice();
+  if(STATE.filtered){
+    if(STATE.filtered.type==='date') rows = rows.filter(r=>(r._DateObj && r._DateObj.toISOString().slice(0,10)===STATE.filtered.value) || (r.Date===STATE.filtered.value));
+    if(STATE.filtered.type==='type') rows = rows.filter(r=>r.Type === STATE.filtered.value);
+    if(STATE.filtered.type==='item') rows = rows.filter(r=>r.Item_Name === STATE.filtered.value);
+    if(STATE.filtered.type==='search') {
+      const q = STATE.filtered.value.toLowerCase();
+      rows = rows.filter(r => (r.Item_Name||'').toString().toLowerCase().includes(q) || (r.Student_ID||'').toString().toLowerCase().includes(q) || (r.Bill_No||'').toString().toLowerCase().includes(q));
+    }
+  }
+  // date range filter
+  const from = document.getElementById('fromDate').value;
+  const to = document.getElementById('toDate').value;
+  if(from) rows = rows.filter(r => r._DateObj && r._DateObj >= new Date(from));
+  if(to) rows = rows.filter(r => r._DateObj && r._DateObj <= new Date(to));
+
+  renderTable(rows);
+  renderKPIsFromRows(rows);
+  document.getElementById('showCount').innerText = rows.length;
+}
+
+/* wire search/apply buttons */
+document.getElementById('applyFilters').addEventListener('click', ()=>{
+  const q = document.getElementById('searchBox').value.trim();
+  const type = document.getElementById('typeFilter').value;
+  if(q) applyFilter({type:'search', value:q});
+  else if(type) applyFilter({type:'type', value:type});
+  else applyFilter(null);
+});
+
+document.getElementById('resetFilter').addEventListener('click', ()=>{
+  document.getElementById('searchBox').value=''; document.getElementById('typeFilter').value='';
+  document.getElementById('fromDate').value=''; document.getElementById('toDate').value='';
+  applyFilter(null);
+});
+
+/* ======================
+   File upload handlers + demo + export
+   ====================== */
+document.getElementById('menuFile').addEventListener('change', async (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  toast('Loading menu file...');
+  try{
+    const raw = await readFileToJSON(f);
+    STATE.menu = cleanKeys(raw);
+    document.getElementById('menuLabel').innerText = f.name;
+    toast('Menu loaded ✅', 1800);
+    document.getElementById('statusBadge').innerText = 'Menu uploaded';
+  }catch(err){ console.error(err); toast('Menu load failed',2000); document.getElementById('menuLabel').innerText='Menu'; }
+  tryUpdate();
+});
+
+document.getElementById('salesFile').addEventListener('change', async (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  toast('Loading sales file...');
+  try{
+    const raw = await readFileToJSON(f);
+    STATE.sales = cleanKeys(raw);
+    document.getElementById('salesLabel').innerText = f.name;
+    toast('Sales loaded ✅', 1800);
+    document.getElementById('statusBadge').innerText = 'Sales uploaded';
+  }catch(err){ console.error(err); toast('Sales load failed',2000); document.getElementById('salesLabel').innerText='Sales'; }
+  tryUpdate();
+});
+
+async function tryUpdate(){
+  if(STATE.menu && STATE.sales){
+    toast('Merging & computing...',1200);
+    mergeData(STATE.menu, STATE.sales);
+    updateVisuals();
+    toast('Dashboard updated ✅',1400);
+    document.getElementById('statusBadge').innerText = 'Ready';
+  }
+}
+
+/* demo */
+document.getElementById('useDemo').addEventListener('click', ()=>{
+  const menu = [
+    {Item_ID:101, Item_Name:'Chicken Biryani', Category:'Main', Type:'Non-Veg', Price:60},
+    {Item_ID:102, Item_Name:'Chicken Roll', Category:'Snack', Type:'Non-Veg', Price:70},
+    {Item_ID:103, Item_Name:'Veg Thali', Category:'Meal', Type:'Veg', Price:50},
+    {Item_ID:104, Item_Name:'Egg Curry Rice', Category:'Meal', Type:'Non-Veg', Price:40},
+    {Item_ID:105, Item_Name:'French Fries', Category:'Sides', Type:'Veg', Price:20},
+    {Item_ID:106, Item_Name:'Paneer Butter Masala', Category:'Main', Type:'Veg', Price:80}
+  ];
+  const sales=[];
+  const start=new Date(); start.setDate(start.getDate()-13);
+  let bill=1000;
+  for(let i=0;i<14;i++){
+    const d = new Date(start); d.setDate(start.getDate()+i);
+    for(let t=0;t<Math.floor(Math.random()*10)+6;t++){
+      bill++;
+      const item = menu[Math.floor(Math.random()*menu.length)];
+      const qty = Math.floor(Math.random()*3)+1;
+      sales.push({ Date: d.toISOString().slice(0,10), Bill_No: bill, Student_ID: 1000 + Math.floor(Math.random()*100), Item_ID: item.Item_ID, Quantity:qty, Payment_Mode: ['Cash','Card','UPI'][Math.floor(Math.random()*3)] });
+    }
+  }
+  STATE.menu = menu; STATE.sales = sales;
+  document.getElementById('menuLabel').innerText='Demo menu';
+  document.getElementById('salesLabel').innerText='Demo sales';
+  tryUpdate();
+});
+
+/* clear all */
+document.getElementById('clearAll').addEventListener('click', ()=>{
+  STATE = {menu:null,sales:null,merged:[],filtered:null};
+  document.getElementById('menuLabel').innerText='Menu';
+  document.getElementById('salesLabel').innerText='Sales';
+  document.getElementById('tableBody').innerHTML=''; document.getElementById('rowCount').innerText='0';
+  trendChart.data.labels=[]; trendChart.data.datasets[0].data=[]; trendChart.update();
+  top5Chart.data.labels=[]; top5Chart.data.datasets[0].data=[]; top5Chart.update();
+  pieChart.data.labels=[]; pieChart.data.datasets[0].data=[]; pieChart.update();
+  document.getElementById('statusBadge').innerText='Cleared';
+  toast('Cleared dashboard',1200);
+});
+
+/* download/export aggregated & merged */
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  if(!STATE.merged || STATE.merged.length===0){ toast('No data to export', 1800); return; }
+  const agg = aggregate(STATE.merged);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(agg.byItem.map(r=>({Item:r.Item_Name,Revenue:r.Revenue}))), 'ByItem');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(agg.byType), 'ByType');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(agg.byDay), 'ByDay');
+  const mergedSheet = STATE.merged.map(r=>{
+    const copy = {...r}; if(copy._DateObj) copy.Date = copy._DateObj.toISOString().slice(0,10); delete copy._DateObj; return copy;
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mergedSheet), 'Merged');
+  const wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  saveAs(new Blob([wbout],{type:'application/octet-stream'}), `Canteen_Summary_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast('Exported Excel ✅',1600);
+});
+
+/* download current filtered as CSV */
+document.getElementById('downloadCurrent').addEventListener('click', ()=>{
+  let rows = STATE.merged.slice();
+  if(STATE.filtered) {
+    // apply same filter logic as applyFilter
+    if(STATE.filtered.type==='date') rows = rows.filter(r => r._DateObj && r._DateObj.toISOString().slice(0,10) === STATE.filtered.value);
+    if(STATE.filtered.type==='type') rows = rows.filter(r => r.Type === STATE.filtered.value);
+    if(STATE.filtered.type==='item') rows = rows.filter(r => r.Item_Name === STATE.filtered.value);
+    if(STATE.filtered.type==='search'){ const q = STATE.filtered.value.toLowerCase(); rows = rows.filter(r => (r.Item_Name||'').toLowerCase().includes(q) || (r.Student_ID||'').toString().includes(q) || (r.Bill_No||'').toString().includes(q)); }
+  }
+  if(!rows.length){ toast('No rows to download',1500); return; }
+  const ws = XLSX.utils.json_to_sheet(rows.map(r=>{
+    const copy = {...r}; if(copy._DateObj) copy.Date = copy._DateObj.toISOString().slice(0,10); delete copy._DateObj; return copy;
+  }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Filtered');
+  const wbout = XLSX.write(wb, {bookType:'csv', type:'array'});
+  saveAs(new Blob([wbout],{type:'text/csv;charset=utf-8;'}), `Filtered_${new Date().toISOString().slice(0,10)}.csv`);
+  toast('Downloaded filtered CSV ✅',1400);
+});
+
+/* ======================
+   Init: set resetFilter disabled initially
+   ====================== */
+document.getElementById('resetFilter').disabled = true;
+
+/* ======================
+   Initialize demo on load
+   ====================== */
+window.addEventListener('DOMContentLoaded', ()=>{ document.getElementById('useDemo').click(); });
+
+</script>
+</body>
+</html>
